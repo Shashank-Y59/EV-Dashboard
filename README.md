@@ -1,4 +1,4 @@
-# ⚡ EV Fleet Monitor v2.0
+# ⚡ EV Monitor
 
 Real-time multi-vehicle fleet monitoring dashboard with WebSocket live updates.
 
