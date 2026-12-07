@@ -33,5 +33,6 @@ jobs:
           context: .
           push: true
           tags: |
-            ${{ secrets.REGISTRY_URL }}/your-lowercase-username/ev-monitor:latest
-            ${{ secrets.REGISTRY_URL }}/your-lowercase-username/ev-monitor:${{ github.sha }}
+            ${{ secrets.REGISTRY_URL }}/${{ secrets.REGISTRY_USERNAME }}/ev-monitor:latest
+            ${{ secrets.REGISTRY_URL }}/${{ secrets.REGISTRY_USERNAME }}/ev-monitor:${{ github.sha }}
+
