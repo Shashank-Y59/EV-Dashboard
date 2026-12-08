@@ -34,6 +34,8 @@ const distVal     = $('distVal'),     avgVal      = $('avgVal');
 const logList     = $('logList'),     logCount    = $('logCount');
 const detailName  = $('detailName'),  detailSub   = $('detailSub');
 const ARC_LEN = 396;
+const debugBanner = new URLSearchParams(window.location.search).get('msg');
+if (debugBanner) document.body.innerHTML += debugBanner;
 
 /* ── WebSocket ── */
 function connectWS() {
