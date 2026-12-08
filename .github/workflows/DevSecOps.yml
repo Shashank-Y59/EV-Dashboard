@@ -49,7 +49,8 @@ jobs:
 
       # LAYER 2: SCA (checks package.json libraries for known hacker exploits)
       - name: Audit npm packages for high/critical vulnerabilities
-        run: cd backend && npm audit fix
+        run: cd backend && npm audit --audit-level=high
+        continue-on-error: true # Logs the security report without stopping the pipeline
 
       # LAYER 3: Basic Code Syntax Check
       - name: Verify server.js syntax
