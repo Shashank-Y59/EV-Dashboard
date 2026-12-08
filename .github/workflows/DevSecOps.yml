@@ -1,0 +1,96 @@
+name: DevSecOps Build, Scan & Push
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'Dockerfile'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [ main ]
+
+# SECURITY RULE 1: Least-Privilege Permissions
+# Restricts GITHUB_TOKEN to read-only by default so compromised steps can't alter your repo
+permissions:
+  contents: read
+
+jobs:
+  # ====================================================
+  # JOB 1: Security Checks (Secrets, SCA & Code Quality)
+  # ====================================================
+  security-and-ci:
+    name: Secret Scan, Dependency Audit & Syntax Check
+    runs-on: ubuntu-latest
+    steps:
+      # SECURITY RULE 2: Pin third-party actions to exact commit SHAs (prevents supply-chain attacks)
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0 # Needed so Gitleaks can scan commit history for leaked passwords
+
+      # LAYER 1: Secret Scanning (catches accidental API keys or passwords)
+      - name: Scan for leaked secrets (Gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: cd backend && npm ci
+
+      # LAYER 2: SCA (checks package.json libraries for known hacker exploits)
+      - name: Audit npm packages for high/critical vulnerabilities
+        run: cd backend && npm audit --audit-level=high
+
+      # LAYER 3: Basic Code Syntax Check
+      - name: Verify server.js syntax
+        run: node --check backend/server.js
+
+  # ====================================================
+  # JOB 2: Build Docker Image, Scan & Push
+  # ====================================================
+  build-scan-push:
+    name: Build, Trivy Scan & Push Docker Image
+    needs: security-and-ci # Blocks Docker build if ANY security scan in Job 1 fails!
+    runs-on: ubuntu-latest
+    # Only push to Docker Hub when merged to 'main' (Pull Requests only test & scan)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Build Docker image locally first (do NOT push yet!)
+        run: |
+          docker build \
+            -t ${{ secrets.REGISTRY_USERNAME }}/ev-monitor:latest \
+            -t ${{ secrets.REGISTRY_USERNAME }}/ev-monitor:${{ github.sha }} .
+
+      # LAYER 4: Container Image Scanning (scans OS & Node layers inside Docker)
+      - name: Scan Docker image for vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@7b7aa264d83dc58691451798b4d117d53d21edfe # 0.28.0
+        with:
+          image-ref: ${{ secrets.REGISTRY_USERNAME }}/ev-monitor:${{ github.sha }}
+          format: 'table'
+          exit-code: '1' # Fails the pipeline and BLOCKS docker push if CRITICAL/HIGH bugs exist
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
+        with:
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Push verified & scanned Docker image
+        run: |
+          docker push ${{ secrets.REGISTRY_USERNAME }}/ev-monitor:latest
+          docker push ${{ secrets.REGISTRY_USERNAME }}/ev-monitor:${{ github.sha }}
