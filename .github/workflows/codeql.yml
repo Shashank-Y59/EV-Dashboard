@@ -1,0 +1,38 @@
+name: CodeQL Security Analysis (SAST)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    # Runs every Monday at 03:00 UTC to catch newly discovered security patterns
+    - cron: '0 3 * * 1'
+
+# Least-privilege permissions required specifically for CodeQL
+permissions:
+  contents: read
+  security-events: write # Allows CodeQL to upload vulnerability alerts to the Security tab
+  actions: read
+
+jobs:
+  analyze:
+    name: Analyze JavaScript Code
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          # Covers both backend/server.js (Node.js) and frontend/public/app.js (Browser JS)
+          languages: javascript-typescript
+          # 'security-extended' catches deeper issues like XSS, Prototype Pollution, and ReDoS
+          queries: security-extended
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"
